@@ -10,7 +10,6 @@ export const RegisterPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState<'employee' | 'hr_admin'>('employee');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -19,7 +18,7 @@ export const RegisterPage: React.FC = () => {
     setError('');
     setLoading(true);
     try {
-      const user = await register(fullName, email, password, role);
+      const user = await register(fullName, email, password, 'employee');
       navigate(user.role === 'hr_admin' ? '/hr/dashboard' : '/employee/dashboard');
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Registration failed');
@@ -129,20 +128,6 @@ export const RegisterPage: React.FC = () => {
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#64748B] mb-1.5">
-              Role
-            </label>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as 'employee' | 'hr_admin')}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#101B33] bg-white focus:outline-none focus:ring-2 focus:ring-[#0D9488] focus:border-transparent"
-            >
-              <option value="employee">Employee</option>
-              <option value="hr_admin">HR Administrator</option>
-            </select>
           </div>
 
           <button

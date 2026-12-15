@@ -31,9 +31,12 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
 
-    role = db.query(Role).filter(Role.name == payload.role).first()
+    if payload.role != "employee":
+        raise HTTPException(status_code=403, detail="Public registration is restricted to employee accounts")
+
+    role = db.query(Role).filter(Role.name == "employee").first()
     if not role:
-        role = Role(name=payload.role, description=f"{payload.role} role")
+        role = Role(name="employee", description="Employee role")
         db.add(role)
         db.commit()
         db.refresh(role)
@@ -49,7 +52,7 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
 
-    log_audit(db, user.id, "user_registered", "user", str(user.id), {"role": payload.role})
+    log_audit(db, user.id, "user_registered", "user", str(user.id), {"role": "employee"})
     token = create_access_token({"sub": str(user.id), "role": role.name})
     return TokenResponse(access_token=token, user=_user_to_out(user, db))
 

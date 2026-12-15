@@ -24,3 +24,30 @@ def test_employee_login_and_rbac(client):
     # Employee cannot access HR approvals endpoint
     approvals = client.get("/api/approvals", headers={"Authorization": f"Bearer {token}"})
     assert approvals.status_code == 403
+
+
+def test_public_registration_restricts_hr_admin(client):
+    # Attempt to register as hr_admin must be rejected
+    bad = client.post(
+        "/api/auth/register",
+        json={
+            "email": "attacker@onboardpilot.com",
+            "full_name": "Attacker",
+            "password": "Password@123",
+            "role": "hr_admin",
+        },
+    )
+    assert bad.status_code == 422
+
+    # Public employee registration succeeds and assigns employee role
+    ok = client.post(
+        "/api/auth/register",
+        json={
+            "email": "new.emp@onboardpilot.com",
+            "full_name": "New Employee",
+            "password": "Password@123",
+            "role": "employee",
+        },
+    )
+    assert ok.status_code == 201
+    assert ok.json()["user"]["role"] == "employee"
