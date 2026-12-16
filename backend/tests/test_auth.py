@@ -30,8 +30,13 @@ def test_employee_login_and_rbac(client):
     assert approvals.status_code == 403
 
 
-def test_public_registration_restricts_hr_admin(client):
-    # Attempt to register as hr_admin must be rejected
+def test_public_registration_restricts_hr_admin(client, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("HR_INVITE_CODE", "SECRET-HR-2026")
+    get_settings.cache_clear()
+
+    # Attempt to register as hr_admin without/with wrong invite code must be rejected
     bad = client.post(
         "/api/auth/register",
         json={
@@ -39,11 +44,27 @@ def test_public_registration_restricts_hr_admin(client):
             "full_name": "Attacker",
             "password": "Password@123",
             "role": "hr_admin",
+            "hr_invite_code": "WRONG-CODE",
         },
     )
-    assert bad.status_code == 422
+    assert bad.status_code == 403
 
-    # Public employee registration succeeds and assigns employee role
+    # HR Admin registration with valid invite code succeeds
+    hr_ok = client.post(
+        "/api/auth/register",
+        json={
+            "email": "new.hr@onboardpilot.com",
+            "full_name": "New HR Admin",
+            "password": "Password@123",
+            "role": "hr_admin",
+            "hr_invite_code": "SECRET-HR-2026",
+        },
+    )
+    assert hr_ok.status_code == 201
+    assert hr_ok.json()["user"]["role"] == "hr_admin"
+    assert client.get("/api/approvals", headers={"Authorization": f"Bearer {hr_ok.json()['access_token']}"}).status_code == 200
+
+    # Public employee registration succeeds and assigns employee role + linked employee_id
     ok = client.post(
         "/api/auth/register",
         json={
@@ -55,3 +76,4 @@ def test_public_registration_restricts_hr_admin(client):
     )
     assert ok.status_code == 201
     assert ok.json()["user"]["role"] == "employee"
+    assert ok.json()["user"]["employee_id"] is not None

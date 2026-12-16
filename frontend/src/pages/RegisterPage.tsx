@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Lock, Mail, User as UserIcon } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Lock, Mail, User as UserIcon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export const RegisterPage: React.FC = () => {
   const { register } = useAuth();
   const navigate = useNavigate();
+  const [role, setRole] = useState<'employee' | 'hr_admin'>('employee');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [hrInviteCode, setHrInviteCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -18,7 +20,13 @@ export const RegisterPage: React.FC = () => {
     setError('');
     setLoading(true);
     try {
-      const user = await register(fullName, email, password, 'employee');
+      const user = await register(
+        fullName,
+        email,
+        password,
+        role,
+        role === 'hr_admin' ? hrInviteCode : undefined
+      );
       navigate(user.role === 'hr_admin' ? '/hr/dashboard' : '/employee/dashboard');
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Registration failed');
@@ -68,6 +76,33 @@ export const RegisterPage: React.FC = () => {
             {error}
           </div>
         )}
+
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 mb-5">
+          <button
+            type="button"
+            onClick={() => {
+              setRole('employee');
+              setError('');
+            }}
+            className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+              role === 'employee' ? 'bg-white text-[#101B33] shadow-xs' : 'text-[#64748B] hover:text-[#101B33]'
+            }`}
+          >
+            Employee Registration
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRole('hr_admin');
+              setError('');
+            }}
+            className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+              role === 'hr_admin' ? 'bg-white text-[#101B33] shadow-xs' : 'text-[#64748B] hover:text-[#101B33]'
+            }`}
+          >
+            HR Admin Registration
+          </button>
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -129,6 +164,25 @@ export const RegisterPage: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {role === 'hr_admin' && (
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[#64748B] mb-1.5">
+                HR Invitation Code
+              </label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <input
+                  type="password"
+                  required
+                  value={hrInviteCode}
+                  onChange={(e) => setHrInviteCode(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm text-[#101B33] focus:outline-none focus:ring-2 focus:ring-[#0D9488] focus:border-transparent"
+                  placeholder="Enter HR invitation code"
+                />
+              </div>
+            </div>
+          )}
 
           <button
             type="submit"

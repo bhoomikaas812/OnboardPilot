@@ -20,6 +20,7 @@ class Settings(BaseSettings):
 
     UPLOAD_DIR: str = "./uploads"
     MAX_UPLOAD_SIZE_MB: int = 10
+    HR_INVITE_CODE: str = ""
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),

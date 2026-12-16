@@ -1,8 +1,10 @@
+import secrets
 from datetime import date, datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.agents.graph import run_agent_workflow
 from app.api.deps import get_current_user
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import create_access_token, get_password_hash, verify_password
 from app.models.document import EmployeeDocument
@@ -35,12 +37,17 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
 
-    if payload.role != "employee":
-        raise HTTPException(status_code=403, detail="Public registration is restricted to employee accounts")
+    target_role = payload.role
+    if target_role == "hr_admin":
+        expected_code = get_settings().HR_INVITE_CODE
+        if not expected_code:
+            raise HTTPException(status_code=403, detail="HR Admin registration is not configured")
+        if not secrets.compare_digest(payload.hr_invite_code or "", expected_code):
+            raise HTTPException(status_code=403, detail="Invalid HR invitation code")
 
-    role = db.query(Role).filter(Role.name == "employee").first()
+    role = db.query(Role).filter(Role.name == target_role).first()
     if not role:
-        role = Role(name="employee", description="Employee role")
+        role = Role(name=target_role, description=f"{target_role} role")
         db.add(role)
         db.commit()
         db.refresh(role)
@@ -56,67 +63,68 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
 
-    # Create linked Employee profile + initial onboarding plan/tasks/documents
-    emp = Employee(
-        user_id=user.id,
-        employee_code=f"EMP-{1000 + user.id}",
-        designation="New Joiner",
-        joining_date=date.today(),
-        onboarding_status="in_progress",
-        is_active=True,
-    )
-    db.add(emp)
-    db.commit()
-    db.refresh(emp)
-
-    state = run_agent_workflow(
-        {
-            "request_type": "onboarding_setup",
-            "employee_id": emp.id,
-            "message": f"Generate onboarding plan for {payload.full_name}",
-            "employee_profile": {
-                "full_name": payload.full_name,
-                "designation": emp.designation,
-                "department_name": "General",
-                "joining_date": emp.joining_date.isoformat(),
-            },
-        },
-        db=db,
-    )
-    plan_data = state.get("onboarding_plan") or {}
-    if plan_data:
-        plan = OnboardingPlan(
-            employee_id=emp.id,
-            title=plan_data.get("title", f"90-Day Plan - {payload.full_name}"),
-            summary=plan_data.get("summary", ""),
-            milestones_30=plan_data.get("milestones_30", []),
-            milestones_60=plan_data.get("milestones_60", []),
-            milestones_90=plan_data.get("milestones_90", []),
-            status="active",
-            generated_by_agent="ProfileAgent",
+    if target_role == "employee":
+        # Create linked Employee profile + initial onboarding plan/tasks/documents
+        emp = Employee(
+            user_id=user.id,
+            employee_code=f"EMP-{1000 + user.id}",
+            designation="New Joiner",
+            joining_date=date.today(),
+            onboarding_status="in_progress",
+            is_active=True,
         )
-        db.add(plan)
+        db.add(emp)
         db.commit()
-        db.refresh(plan)
-        for t in state.get("generated_tasks", []):
-            db.add(
-                OnboardingTask(
-                    employee_id=emp.id,
-                    plan_id=plan.id,
-                    title=t["title"],
-                    description=t.get("description"),
-                    category=t.get("category", "general"),
-                    phase=t.get("phase", "30_day"),
-                    due_date=date.fromisoformat(t["due_date"]) if t.get("due_date") else None,
-                    priority=t.get("priority", "medium"),
-                    status="pending",
-                )
-            )
-    for doc_type in state.get("document_checklist", []):
-        db.add(EmployeeDocument(employee_id=emp.id, document_type=doc_type, status="pending"))
-    db.commit()
+        db.refresh(emp)
 
-    log_audit(db, user.id, "user_registered", "user", str(user.id), {"role": "employee"})
+        state = run_agent_workflow(
+            {
+                "request_type": "onboarding_setup",
+                "employee_id": emp.id,
+                "message": f"Generate onboarding plan for {payload.full_name}",
+                "employee_profile": {
+                    "full_name": payload.full_name,
+                    "designation": emp.designation,
+                    "department_name": "General",
+                    "joining_date": emp.joining_date.isoformat(),
+                },
+            },
+            db=db,
+        )
+        plan_data = state.get("onboarding_plan") or {}
+        if plan_data:
+            plan = OnboardingPlan(
+                employee_id=emp.id,
+                title=plan_data.get("title", f"90-Day Plan - {payload.full_name}"),
+                summary=plan_data.get("summary", ""),
+                milestones_30=plan_data.get("milestones_30", []),
+                milestones_60=plan_data.get("milestones_60", []),
+                milestones_90=plan_data.get("milestones_90", []),
+                status="active",
+                generated_by_agent="ProfileAgent",
+            )
+            db.add(plan)
+            db.commit()
+            db.refresh(plan)
+            for t in state.get("generated_tasks", []):
+                db.add(
+                    OnboardingTask(
+                        employee_id=emp.id,
+                        plan_id=plan.id,
+                        title=t["title"],
+                        description=t.get("description"),
+                        category=t.get("category", "general"),
+                        phase=t.get("phase", "30_day"),
+                        due_date=date.fromisoformat(t["due_date"]) if t.get("due_date") else None,
+                        priority=t.get("priority", "medium"),
+                        status="pending",
+                    )
+                )
+        for doc_type in state.get("document_checklist", []):
+            db.add(EmployeeDocument(employee_id=emp.id, document_type=doc_type, status="pending"))
+        db.commit()
+
+    log_audit(db, user.id, "user_registered", "user", str(user.id), {"role": target_role})
     token = create_access_token({"sub": str(user.id), "role": role.name})
     return TokenResponse(access_token=token, user=_user_to_out(user, db))
 

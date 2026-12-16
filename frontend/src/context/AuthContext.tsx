@@ -7,7 +7,7 @@ interface AuthContextType {
   token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
-  register: (fullName: string, email: string, password: string, role: string) => Promise<User>;
+  register: (fullName: string, email: string, password: string, role: string, hrInviteCode?: string) => Promise<User>;
   logout: () => void;
 }
 
@@ -53,12 +53,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return loggedUser;
   };
 
-  const register = async (fullName: string, email: string, password: string, role: string): Promise<User> => {
+  const register = async (
+    fullName: string,
+    email: string,
+    password: string,
+    role: string,
+    hrInviteCode?: string
+  ): Promise<User> => {
     const res = await apiClient.post('/api/auth/register', {
       full_name: fullName,
       email,
       password,
       role,
+      ...(hrInviteCode ? { hr_invite_code: hrInviteCode } : {}),
     });
     const { access_token, user: newUser } = res.data;
     localStorage.setItem('onboardpilot_token', access_token);
