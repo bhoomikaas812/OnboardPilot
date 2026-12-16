@@ -30,7 +30,8 @@ def _user_to_out(user: User, db: Session) -> UserOut:
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: UserRegister, db: Session = Depends(get_db)):
-    existing = db.query(User).filter(User.email == payload.email).first()
+    normalized_email = payload.email.strip().lower()
+    existing = db.query(User).filter(User.email == normalized_email).first()
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
 
@@ -45,7 +46,7 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
         db.refresh(role)
 
     user = User(
-        email=payload.email,
+        email=normalized_email,
         full_name=payload.full_name,
         hashed_password=get_password_hash(payload.password),
         role_id=role.id,
@@ -122,7 +123,8 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=TokenResponse)
 def login(payload: UserLogin, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == payload.email).first()
+    normalized_email = payload.email.strip().lower()
+    user = db.query(User).filter(User.email == normalized_email).first()
     if not user or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
     if not user.is_active:

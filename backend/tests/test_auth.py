@@ -11,6 +11,10 @@ def test_hr_login_and_me(client):
     assert "access_token" in data
     assert data["user"]["role"] == "hr_admin"
 
+    # Uppercase email login works via normalization
+    upper_login = client.post("/api/auth/login", json={"email": "HR@ONBOARDPILOT.COM", "password": "Admin@123"})
+    assert upper_login.status_code == 200
+
     me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {data['access_token']}"})
     assert me.status_code == 200
     assert me.json()["email"] == "hr@onboardpilot.com"
